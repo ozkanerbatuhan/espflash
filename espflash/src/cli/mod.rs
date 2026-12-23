@@ -190,7 +190,7 @@ pub struct FlashArgs {
     /// Erase specified data partitions
     ///
     /// Only valid when using the `esp-idf` format.
-    #[arg(long, value_name = "PARTS", value_enum, value_delimiter = ',')]
+    #[arg(long, value_name = "PARTS", value_parser = parse_data_type, value_delimiter = ',')]
     pub erase_data_parts: Option<Vec<DataType>>,
 }
 
@@ -1055,6 +1055,16 @@ pub fn flash_image<'a>(flasher: &mut Flasher, image_format: ImageFormat<'a>) -> 
     Ok(())
 }
 
+/// Parses the type of a data partition, e.g. `nvs`
+fn parse_data_type(arg: &str) -> Result<DataType, String> {
+    arg.parse().map_err(|_| {
+        format!(
+            "the data partition types are {}",
+            esp_idf_part::Type::Data.subtype_hint()
+        )
+    })
+}
+
 /// Finds the partitions to erase by label or [DataType], ordered by offset
 pub fn partitions_to_erase(
     partition_table: Option<&PartitionTable>,
@@ -1069,7 +1079,7 @@ pub fn partitions_to_erase(
     for label in erase_parts.into_iter().flatten() {
         let part = partition_table
             .find(label.as_str())
-            .ok_or_else(|| MissingPartition::from(label))?;
+            .ok_or_else(|| MissingPartition::new(label, partition_table))?;
         parts.insert(part.offset(), part.clone());
     }
 
@@ -1924,6 +1934,41 @@ mod test {
             assert_eq!(error.code().map(|c| c.to_string()).as_deref(), Some(code));
             assert!(error.help().is_some(), "{code} has no help");
         }
+    }
+
+    #[test]
+    fn erase_errors_list_the_valid_values() {
+        let table = fs::read("tests/data/partitions.csv").unwrap();
+        let table = PartitionTable::try_from(table).unwrap();
+        let error = partitions_to_erase(Some(&table), Some(vec!["nope".into()]), None).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "The partition table has no partition with the label `nope`"
+        );
+        assert_eq!(
+            error.help().unwrap().to_string(),
+            "Use one of the labels in the partition table: nvs, phy_init, factory"
+        );
+
+        #[derive(Debug, Parser)]
+        struct TestParser {
+            #[clap(flatten)]
+            args: FlashArgs,
+        }
+        let parse = |value| TestParser::try_parse_from(["flash", "--erase-data-parts", value]);
+
+        let error = parse("bogus").unwrap_err().to_string();
+        assert!(
+            error.contains(
+                "the data partition types are 'ota', 'phy', 'nvs', 'coredump', 'nvs_keys', 'efuse', 'undefined', 'esphttpd', 'fat', 'spiffs', and 'littlefs'"
+            ),
+            "{error}"
+        );
+
+        assert_eq!(
+            parse("nvs,nvs_keys,efuse").unwrap().args.erase_data_parts,
+            Some(vec![DataType::Nvs, DataType::NvsKeys, DataType::EfuseEm])
+        );
     }
 
     #[test]

@@ -829,17 +829,25 @@ pub(crate) struct UnsupportedCommand(pub(crate) CommandType);
 /// Missing partition error.
 #[cfg(feature = "cli")]
 #[derive(Debug, Diagnostic, Error)]
-#[error("Missing partition")]
+#[error("The partition table has no partition with the label `{label}`")]
 #[diagnostic(
     code(espflash::partition_table::missing_partition),
-    help("Partition table must contain the partition of type `{0}` to be erased")
+    help("Use one of the labels in the partition table: {available}")
 )]
-pub(crate) struct MissingPartition(String);
+pub(crate) struct MissingPartition {
+    label: String,
+    available: String,
+}
 
 #[cfg(feature = "cli")]
-impl From<String> for MissingPartition {
-    fn from(part: String) -> Self {
-        MissingPartition(part)
+impl MissingPartition {
+    /// Create a new [MissingPartition] for a label that isn't in the table.
+    pub(crate) fn new(label: String, table: &esp_idf_part::PartitionTable) -> Self {
+        let labels: Vec<_> = table.partitions().iter().map(|p| p.name()).collect();
+        MissingPartition {
+            label,
+            available: labels.join(", "),
+        }
     }
 }
 
