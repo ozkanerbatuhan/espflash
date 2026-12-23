@@ -33,6 +33,21 @@ pub enum Error {
     #[diagnostic(code(espflash::app_partition_not_found))]
     AppPartitionNotFound,
 
+    /// The provided bootloader was built for another chip
+    #[error("The bootloader was built for {bootloader}, not for {chip}")]
+    #[diagnostic(
+        code(espflash::bootloader_chip_mismatch),
+        help(
+            "Use a bootloader built for {chip}, or remove the `--bootloader` option to use the bundled one"
+        )
+    )]
+    BootloaderChipMismatch {
+        /// Chip in the header of the bootloader
+        bootloader: String,
+        /// Chip the image is for
+        chip: Chip,
+    },
+
     /// Operation was cancelled by the user
     #[error("Operation was cancelled by the user")]
     #[diagnostic(code(espflash::cancelled))]

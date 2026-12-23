@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A `--bootloader` built for another chip, according to the chip ID in its header, is rejected, instead of being written to a device whose ROM then refuses to boot it (#XXXX)
 - A flash size of 256 KB or 512 KB, which the image header can't hold, gets its own error instead of `unrecognized flash ID: 0x0`. `espflash flash` checks it before connecting (#1199)
 - `write-bin --monitor` uses the ELF given with `--elf` to resolve addresses, instead of ignoring it, and checks that it matches the connected chip. `flash --monitor` warns that `--elf` is ignored, as the monitor uses the flashed image (#1192)
 - `read-flash --block-size` above 0x1000 is rejected when parsing the arguments, also with `--no-stub`, where it had no effect, instead of failing after connecting with `Other (0x0)` from the flash stub. `Flasher::read_flash` returns the new `Error::ReadBlockSizeTooLarge` for it. With `--no-stub`, any other non-default `--block-size` logs a warning that it has no effect (#1196)

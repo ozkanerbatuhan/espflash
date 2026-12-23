@@ -484,6 +484,18 @@ impl<'a> IdfBootloaderFormat<'a> {
             return Err(Error::InvalidBootloader);
         }
 
+        // The ROM does not boot a bootloader for another chip
+        let bootloader_chip_id = header.chip_id;
+        if bootloader_chip_id != flash_data.chip.id() {
+            return Err(Error::BootloaderChipMismatch {
+                bootloader: Chip::try_from(bootloader_chip_id).map_or_else(
+                    |_| format!("an unknown chip (ID {bootloader_chip_id})"),
+                    |chip| chip.to_string(),
+                ),
+                chip: flash_data.chip,
+            });
+        }
+
         for _ in 0..header.segment_count {
             let segment: SegmentHeader = *from_bytes(
                 &bootloader
@@ -1264,6 +1276,39 @@ mod tests {
         assert_eq!(bootloader[2], FlashMode::Dio as u8);
         assert!(sha256_valid(bootloader));
         assert_eq!(app[2], FlashMode::Qio as u8);
+    }
+
+    #[test]
+    fn a_given_bootloader_must_be_for_the_chip() {
+        let elf = std::fs::read("tests/data/esp32h2").unwrap();
+        let flash_data = FlashData::new(
+            FlashSettings::new(None, Some(FlashSize::_4Mb), None),
+            0,
+            None,
+            Chip::Esp32h2,
+            XtalFrequency::_32Mhz,
+        );
+        let error = |bootloader: &[u8]| {
+            IdfBootloaderFormat::from_bytes(&elf, &flash_data, None, Some(bootloader), None, None)
+                .err()
+                .map(|e| e.to_string())
+        };
+
+        let mut bootloader = std::fs::read("resources/bootloaders/esp32h2-bootloader.bin").unwrap();
+        assert_eq!(error(&bootloader), None);
+
+        // Bytes 12 and 13 of the header are the chip ID
+        bootloader[12..14].copy_from_slice(&Chip::Esp32c6.id().to_le_bytes());
+        assert_eq!(
+            error(&bootloader).as_deref(),
+            Some("The bootloader was built for esp32c6, not for esp32h2")
+        );
+
+        bootloader[12..14].copy_from_slice(&0x1234_u16.to_le_bytes());
+        assert_eq!(
+            error(&bootloader).as_deref(),
+            Some("The bootloader was built for an unknown chip (ID 4660), not for esp32h2")
+        );
     }
 
     /// The address of the partition table `tests/data/{table}`, as flashed
