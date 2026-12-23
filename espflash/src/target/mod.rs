@@ -74,7 +74,7 @@ pub enum XtalFrequency {
     #[default]
     #[strum(serialize = "40 MHz")]
     _40Mhz,
-    /// 48MHz
+    /// 48 MHz
     #[strum(serialize = "48 MHz")]
     _48Mhz,
 }

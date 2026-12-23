@@ -71,7 +71,7 @@ mod serial;
 #[derive(Debug, Args, Clone)]
 #[non_exhaustive]
 pub struct ConnectArgs {
-    /// Reset operation to perform after connecting to the target
+    /// Reset operation to perform after the command has finished
     #[arg(short = 'a', long, default_value = "hard-reset")]
     pub after: ResetAfterOperation,
     /// Baud rate at which to communicate with target device
@@ -1924,6 +1924,16 @@ mod test {
             assert_eq!(error.code().map(|c| c.to_string()).as_deref(), Some(code));
             assert!(error.help().is_some(), "{code} has no help");
         }
+
+        let error = erase_region_error("erase-region 0x301001 0x1000");
+        assert_eq!(
+            error.to_string(),
+            "Invalid `address`(0x301001) and/or `size`(0x1000) argument(s)"
+        );
+        assert_eq!(
+            error.help().unwrap().to_string(),
+            "`address` (0x301001) and `size` (0x1000) must be multiples of 0x1000 (4096)"
+        );
     }
 
     #[test]
